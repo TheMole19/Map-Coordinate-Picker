@@ -1,10 +1,12 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 
 <meta charset="utf-8">
 <title>Coordinate Picker</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 
 <!-- Leaflet -->
 <link rel="stylesheet"
@@ -20,30 +22,134 @@ href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css"/>
 
 <style>
 
-html,body{
-    margin:0;
-    padding:0;
-    height:100%;
-    font-family:Arial,Helvetica,sans-serif;
+/* GENERAL LAYOUT */
+
+* {
+    box-sizing: border-box;
 }
 
-#map{
-    height:90%;
-    width:100%;
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: Arial, Helvetica, sans-serif;
 }
 
-#coords{
-    height:10%;
-    background:#efefef;
-    display:flex;
-    align-items:center;
-    gap:12px;
-    padding:10px;
-    box-sizing:border-box;
+body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
 }
 
-.coord{
-    width:170px;
+/* MAP */
+
+#map {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+}
+
+/* COORDINATE PANEL */
+
+#coords {
+    flex-shrink: 0;
+    min-height: 70px;
+    background: #efefef;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.coord {
+    width: 170px;
+    padding: 8px;
+    font-size: 15px;
+}
+
+#coords button {
+    padding: 9px 16px;
+    font-size: 15px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+/* SEARCH BOX */
+
+.leaflet-control-geocoder {
+    border-radius: 5px !important;
+}
+
+.leaflet-control-geocoder-form input {
+    font-size: 15px !important;
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+
+    #coords {
+        display: grid;
+        grid-template-columns: 85px minmax(0, 1fr);
+        gap: 8px;
+        padding: 10px 14px;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+        min-height: 125px;
+    }
+
+    #coords label {
+        font-size: 14px;
+    }
+
+    .coord {
+        width: 100%;
+        min-width: 0;
+        font-size: 16px;
+        padding: 9px;
+    }
+
+    #coords button {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-height: 42px;
+        font-size: 16px;
+    }
+
+    /* Larger search field on phones */
+
+    .leaflet-control-geocoder {
+        max-width: calc(100vw - 75px);
+    }
+
+    .leaflet-control-geocoder-expanded {
+        width: calc(100vw - 75px);
+    }
+
+    .leaflet-control-geocoder-form input {
+        width: calc(100vw - 120px) !important;
+        max-width: 100%;
+        font-size: 16px !important;
+    }
+
+    .leaflet-control-geocoder-alternatives {
+        max-width: calc(100vw - 75px);
+        max-height: 40vh;
+        overflow-y: auto;
+    }
+
+}
+
+/* DESKTOP */
+
+@media (min-width: 601px) {
+    #coords label {
+        white-space: nowrap;
+    }
 }
 
 </style>
@@ -56,19 +162,11 @@ html,body{
 
 <div id="coords">
 
-Latitude
+<label for="lat">Latitude</label>
+<input class="coord" id="lat" readonly>
 
-<input
-class="coord"
-id="lat"
-readonly>
-
-Longitude
-
-<input
-class="coord"
-id="lon"
-readonly>
+<label for="lon">Longitude</label>
+<input class="coord" id="lon" readonly>
 
 <button onclick="copyCoords()">Copy Lat/Lon</button>
 
@@ -77,7 +175,7 @@ readonly>
 <script>
 
 //----------------------------------------
-// Map
+// MAP
 //----------------------------------------
 
 var map = L.map("map").setView([20,0],2);
@@ -85,102 +183,144 @@ var map = L.map("map").setView([20,0],2);
 var marker = null;
 
 //----------------------------------------
-// Esri Imagery
+// ESRI IMAGERY
 //----------------------------------------
 
 L.tileLayer(
 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 {
-    attribution:'Esri'
+    attribution: 'Esri'
 }).addTo(map);
 
 //----------------------------------------
-// Roads
+// ROADS
 //----------------------------------------
 
 L.tileLayer(
 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
 {
-    attribution:'Esri'
+    attribution: 'Esri'
 }).addTo(map);
 
 //----------------------------------------
-// Labels
+// LABELS
 //----------------------------------------
 
 L.tileLayer(
 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
 {
-    attribution:'Esri'
+    attribution: 'Esri'
 }).addTo(map);
 
 //----------------------------------------
-// Search
+// SEARCH
 //----------------------------------------
 
 L.Control.geocoder({
 
-    defaultMarkGeocode:false,
+    defaultMarkGeocode: false,
 
-    placeholder:"Search for a location"
+    placeholder: "Search for a location"
 
 })
 
-.on("markgeocode",function(e){
+.on("markgeocode", function(e) {
 
     var center = e.geocode.center;
 
-    map.setView(center,18);
+    map.setView(center, 18);
 
-    if(marker){
+    if (marker) {
         map.removeLayer(marker);
     }
 
     marker = L.marker(center).addTo(map);
 
-    document.getElementById("lat").value =
-        center.lat.toFixed(6);
-
-    document.getElementById("lon").value =
-        center.lng.toFixed(6);
+    updateCoordinates(center);
 
 })
 
 .addTo(map);
 
 //----------------------------------------
-// Click map
+// UPDATE COORDINATES
 //----------------------------------------
 
-map.on("click",function(e){
+function updateCoordinates(latlng) {
 
-    if(marker){
+    document.getElementById("lat").value =
+        latlng.lat.toFixed(6);
+
+    document.getElementById("lon").value =
+        latlng.lng.toFixed(6);
+
+}
+
+//----------------------------------------
+// MAP CLICK
+//----------------------------------------
+
+map.on("click", function(e) {
+
+    if (marker) {
         map.removeLayer(marker);
     }
 
     marker = L.marker(e.latlng).addTo(map);
 
-    document.getElementById("lat").value =
-        e.latlng.lat.toFixed(6);
-
-    document.getElementById("lon").value =
-        e.latlng.lng.toFixed(6);
+    updateCoordinates(e.latlng);
 
 });
 
 //----------------------------------------
-// Copy
+// COPY COORDINATES
 //----------------------------------------
 
-function copyCoords(){
+async function copyCoords() {
 
-    const lat =
-        document.getElementById("lat").value;
+    const lat = document.getElementById("lat").value;
+    const lon = document.getElementById("lon").value;
 
-    const lon =
-        document.getElementById("lon").value;
+    if (!lat || !lon) {
+        alert("Please select a location first.");
+        return;
+    }
 
-    navigator.clipboard.writeText(lat + "\t" + lon);
+    const text = lat + "\t" + lon;
+
+    try {
+
+        if (navigator.clipboard && window.isSecureContext) {
+
+            await navigator.clipboard.writeText(text);
+
+        } else {
+
+            // Fallback for browsers without clipboard access
+
+            const temp = document.createElement("textarea");
+
+            temp.value = text;
+            document.body.appendChild(temp);
+            temp.select();
+
+            const copied = document.execCommand("copy");
+
+            document.body.removeChild(temp);
+
+            if (!copied) {
+                throw new Error("Copy failed");
+            }
+
+        }
+
+        alert("Coordinates copied!");
+
+    } catch (error) {
+
+        alert("Unable to copy automatically. Please copy the coordinates manually.");
+
+    }
 
 }
 
