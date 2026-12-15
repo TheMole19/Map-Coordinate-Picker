@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="utf-8">
+<title>Coordinate Picker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Leaflet -->
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Leaflet Control Geocoder -->
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css"/>
+
+<script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+<style>
+
+html,body{
+    margin:0;
+    padding:0;
+    height:100%;
+    font-family:Arial,Helvetica,sans-serif;
+}
+
+#map{
+    height:90%;
+    width:100%;
+}
+
+#coords{
+    height:10%;
+    background:#efefef;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:10px;
+    box-sizing:border-box;
+}
+
+.coord{
+    width:170px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<div id="coords">
+
+Latitude
+
+<input
+class="coord"
+id="lat"
+readonly>
+
+Longitude
+
+<input
+class="coord"
+id="lon"
+readonly>
+
+<button onclick="copyCoords()">Copy Lat/Lon</button>
+
+</div>
+
+<script>
+
+//----------------------------------------
+// Map
+//----------------------------------------
+
+var map = L.map("map").setView([20,0],2);
+
+var marker = null;
+
+//----------------------------------------
+// Esri Imagery
+//----------------------------------------
+
+L.tileLayer(
+'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+{
+    attribution:'Esri'
+}).addTo(map);
+
+//----------------------------------------
+// Roads
+//----------------------------------------
+
+L.tileLayer(
+'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+{
+    attribution:'Esri'
+}).addTo(map);
+
+//----------------------------------------
+// Labels
+//----------------------------------------
+
+L.tileLayer(
+'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+{
+    attribution:'Esri'
+}).addTo(map);
+
+//----------------------------------------
+// Search
+//----------------------------------------
+
+L.Control.geocoder({
+
+    defaultMarkGeocode:false,
+
+    placeholder:"Search for a location"
+
+})
+
+.on("markgeocode",function(e){
+
+    var center = e.geocode.center;
+
+    map.setView(center,18);
+
+    if(marker){
+        map.removeLayer(marker);
+    }
+
+    marker = L.marker(center).addTo(map);
+
+    document.getElementById("lat").value =
+        center.lat.toFixed(6);
+
+    document.getElementById("lon").value =
+        center.lng.toFixed(6);
+
+})
+
+.addTo(map);
+
+//----------------------------------------
+// Click map
+//----------------------------------------
+
+map.on("click",function(e){
+
+    if(marker){
+        map.removeLayer(marker);
+    }
+
+    marker = L.marker(e.latlng).addTo(map);
+
+    document.getElementById("lat").value =
+        e.latlng.lat.toFixed(6);
+
+    document.getElementById("lon").value =
+        e.latlng.lng.toFixed(6);
+
+});
+
+//----------------------------------------
+// Copy
+//----------------------------------------
+
+function copyCoords(){
+
+    const lat =
+        document.getElementById("lat").value;
+
+    const lon =
+        document.getElementById("lon").value;
+
+    navigator.clipboard.writeText(lat + "\t" + lon);
+
+}
+
+</script>
+
+</body>
+</html>
