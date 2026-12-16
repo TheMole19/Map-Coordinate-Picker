@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cricket Ground Coordinate Picker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css">
+<script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
+<script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:100%; height:100%; font-family:Arial,Helvetica,sans-serif; }
+body { display:flex; flex-direction:column; overflow:hidden; }
+#toolbar { min-height:48px; display:flex; align-items:center; gap:8px; padding:7px 10px; background:#f2f2f2; border-bottom:1px solid #ccc; }
+#toolbar button, #coords button, #streetStatus button { padding:8px 13px; font-size:14px; cursor:pointer; }
+#workspace { display:flex; flex:1; min-height:0; width:100%; }
+#map { flex:1; min-width:0; min-height:0; }
+#streetPanel { display:none; flex:1; min-width:0; min-height:0; flex-direction:column; border-left:1px solid #bbb; background:#171717; }
+body.street-active #streetPanel { display:flex; }
+body.street-active #map { flex:1; }
+#streetStatus { flex:0 0 auto; min-height:38px; display:flex; align-items:center; gap:10px; padding:7px 10px; background:#f2f2f2; color:#222; font-size:13px; }
+#streetViewer { flex:1; min-height:0; width:100%; }
+#attribution { flex:0 0 auto; padding:5px 8px; background:#f2f2f2; font-size:11px; color:#444; }
+#coords { min-height:68px; flex:0 0 auto; background:#efefef; display:flex; align-items:center; justify-content:center; gap:12px; padding:10px; border-top:1px solid #ccc; }
+.coord { width:170px; padding:8px; font-size:15px; }
+#coords button { white-space:nowrap; }
+.status-message { margin-right:auto; }
+.leaflet-control-geocoder { border-radius:5px !important; }
+@media (max-width:700px) {
+  #toolbar { flex-wrap:wrap; }
+  #coords { flex-wrap:wrap; gap:6px; }
+  .coord { width:130px; }
+}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button type="button" onclick="showMap()">Map</button>
+  <button type="button" onclick="openStreetView()">Find Street View</button>
+  <span id="toolbarMessage" class="status-message">Select a location on the map, then find nearby imagery.</span>
+</div>
+
+<div id="workspace">
+  <div id="map"></div>
+  <section id="streetPanel">
+    <div id="streetStatus">
+      <span id="streetMessage" class="status-message">Select a location and choose Find Street View.</span>
+      <button type="button" onclick="showMap()">Close</button>
+    </div>
+    <div id="streetViewer"></div>
+    <div id="attribution">Street-level imagery © <a href="https://www.mapillary.com/" target="_blank" rel="noopener">Mapillary</a> contributors.</div>
+  </section>
+</div>
+
+<div id="coords">
+  <label for="lat">Latitude</label>
+  <input class="coord" id="lat" readonly>
+  <label for="lon">Longitude</label>
+  <input class="coord" id="lon" readonly>
+  <button type="button" onclick="copyCoords()">Copy Lat/Lon</button>
+</div>
+
+<script>
+// Add your Mapillary client access token between the quotation marks.
+const MAPILLARY_TOKEN = "PASTE_YOUR_MAPILLARY_CLIENT_ACCESS_TOKEN_HERE";
+
+const map = L.map("map").setView([20, 0], 2);
+let marker = null;
+let streetViewer = null;
+
+L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Esri" }
+).addTo(map);
+
+L.tileLayer(
+  "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Esri" }
+).addTo(map);
+
+L.tileLayer(
+  "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Esri" }
+).addTo(map);
+
+function updateCoordinates(latlng) {
+  document.getElementById("lat").value = latlng.lat.toFixed(6);
+  document.getElementById("lon").value = latlng.lng.toFixed(6);
+}
+
+function setMarker(latlng) {
+  if (marker) map.removeLayer(marker);
+  marker = L.marker(latlng).addTo(map);
+  updateCoordinates(latlng);
+}
+
+L.Control.geocoder({
+  defaultMarkGeocode: false,
+  placeholder: "Search for a location"
+}).on("markgeocode", function(e) {
+  const center = e.geocode.center;
+  map.setView(center, 18);
+  setMarker(center);
+}).addTo(map);
+
+map.on("click", function(e) {
+  setMarker(e.latlng);
+});
+
+function showMap() {
+  document.body.classList.remove("street-active");
+  requestAnimationFrame(() => map.invalidateSize());
+}
+
+async function openStreetView() {
+  const lat = Number(document.getElementById("lat").value);
+  const lon = Number(document.getElementById("lon").value);
+
+  if (!document.getElementById("lat").value || !document.getElementById("lon").value) {
+    alert("Please search for or select a location on the map first.");
+    return;
+  }
+
+  if (!MAPILLARY_TOKEN || MAPILLARY_TOKEN.includes("PASTE_YOUR_")) {
+    alert("Please add your Mapillary client access token near the top of the script first.");
+    return;
+  }
+
+  document.body.classList.add("street-active");
+  document.getElementById("streetMessage").textContent = "Searching for nearby Mapillary imagery…";
+  document.getElementById("toolbarMessage").textContent = "Looking for imagery within 50 metres of the selected point…";
+  requestAnimationFrame(() => {
+    map.invalidateSize();
+    if (streetViewer) streetViewer.resize();
+  });
+
+  try {
+    const params = new URLSearchParams({
+      lat: String(lat),
+      lng: String(lon),
+      radius: "50",
+      limit: "10",
+      fields: "id,captured_at,is_pano,computed_geometry"
+    });
+
+    const response = await fetch("https://graph.mapillary.com/images?" + params.toString(), {
+      headers: { "Authorization": "OAuth " + MAPILLARY_TOKEN }
+    });
+
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error("Mapillary API returned " + response.status + ". " + detail);
+    }
+
+    const result = await response.json();
+
+    if (!result.data || result.data.length === 0) {
+      document.getElementById("streetMessage").textContent =
+        "No Mapillary imagery was found within 50 metres of this point. Try a nearby road or entrance.";
+      document.getElementById("toolbarMessage").textContent = "No nearby imagery found.";
+      return;
+    }
+
+    const image = result.data[0];
+
+    if (!streetViewer) {
+      streetViewer = new mapillary.Viewer({
+        accessToken: MAPILLARY_TOKEN,
+        container: "streetViewer"
+      });
+    }
+
+    await streetViewer.moveTo(image.id);
+
+    let details = "Nearby Mapillary image loaded.";
+    if (image.captured_at) {
+      const captured = new Date(image.captured_at);
+      if (!isNaN(captured.getTime())) details += " Captured: " + captured.toLocaleDateString() + ".";
+    }
+    if (image.is_pano === true) details += " 360° panorama.";
+    document.getElementById("streetMessage").textContent = details;
+    document.getElementById("toolbarMessage").textContent = "Street View imagery loaded.";
+    requestAnimationFrame(() => streetViewer.resize());
+
+  } catch (error) {
+    console.error(error);
+    document.getElementById("streetMessage").textContent =
+      "Could not load Mapillary imagery. Check the access token and try again.";
+    document.getElementById("toolbarMessage").textContent = "Mapillary request failed.";
+  }
+}
+
+async function copyCoords() {
+  const lat = document.getElementById("lat").value;
+  const lon = document.getElementById("lon").value;
+
+  if (!lat || !lon) {
+    alert("Please select a location first.");
+    return;
+  }
+
+  const text = lat + "\t" + lon;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(temp);
+      if (!copied) throw new Error("Copy failed");
+    }
+    alert("Coordinates copied!");
+  } catch (error) {
+    alert("Unable to copy automatically. Please copy the coordinates manually.");
+  }
+}
+</script>
+</body>
+</html>
